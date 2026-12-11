@@ -312,7 +312,7 @@ struct CropSheet: View {
 // MARK: - Ports
 
 struct PortsEditor: View {
-    @Binding var ports: [Port]
+    @Binding var ports: [GearPort]
     @State private var showBulk = false
     @State private var bulkName = "Input"
     @State private var bulkStart = 1
@@ -396,7 +396,7 @@ struct PortsEditor: View {
     }
 
     private func add(_ name: String, _ kind: PortKind, _ dir: PortDirection) {
-        ports.append(Port(name: name, kind: kind, direction: dir, face: .rear))
+        ports.append(GearPort(name: name, kind: kind, direction: dir, face: .rear))
     }
 
     private var bulkForm: some View {
@@ -418,7 +418,7 @@ struct PortsEditor: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Add") {
-                    ports += Port.series(base: bulkName, start: bulkStart, count: bulkCount,
+                    ports += GearPort.series(base: bulkName, start: bulkStart, count: bulkCount,
                                          kind: bulkKind, direction: bulkDirection, face: bulkFace)
                     showBulk = false
                 }

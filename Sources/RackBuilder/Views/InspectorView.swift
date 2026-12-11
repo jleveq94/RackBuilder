@@ -105,7 +105,7 @@ struct PlacementInspector: View {
 
 struct PortRow: View {
     @Environment(AppState.self) private var state
-    let port: Port
+    let port: GearPort
     let placement: Placement
 
     var body: some View {

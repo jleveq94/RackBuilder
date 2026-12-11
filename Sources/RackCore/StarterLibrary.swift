@@ -4,7 +4,7 @@ import Foundation
 /// Real products get added through the web importer.
 public enum StarterLibrary {
     public static var items: [GearItem] {
-        func iec() -> Port { Port(name: "AC Inlet", kind: .iec, direction: .input, face: .rear) }
+        func iec() -> GearPort { GearPort(name: "AC Inlet", kind: .iec, direction: .input, face: .rear) }
 
         return [
             GearItem(manufacturer: "Generic", model: "1U Blank Panel", category: .accessory, rackUnits: 1,
@@ -26,38 +26,38 @@ public enum StarterLibrary {
             GearItem(manufacturer: "Generic", model: "1U Power Conditioner (8 Outlet)", category: .power, rackUnits: 1,
                      depthInches: 10, weightLbs: 8, powerWatts: 0, price: 150,
                      notes: "Set the circuit's breaker rating on the rack. Outlets are rear.",
-                     ports: [Port(name: "AC Inlet (cord)", kind: .nema, direction: .input, face: .rear)] +
-                        Port.series(base: "Outlet", count: 8, kind: .nema, direction: .output, face: .rear) +
-                        [Port(name: "Front Outlet", kind: .nema, direction: .output, face: .front)]),
+                     ports: [GearPort(name: "AC Inlet (cord)", kind: .nema, direction: .input, face: .rear)] +
+                        GearPort.series(base: "Outlet", count: 8, kind: .nema, direction: .output, face: .rear) +
+                        [GearPort(name: "Front Outlet", kind: .nema, direction: .output, face: .front)]),
             GearItem(manufacturer: "Generic", model: "1U Rear-Mount PDU (8 Outlet)", category: .power, rackUnits: 1,
                      depthInches: 2, weightLbs: 4, powerWatts: 0, price: 90,
-                     ports: [Port(name: "AC Inlet (cord)", kind: .nema, direction: .input, face: .rear)] +
-                        Port.series(base: "Outlet", count: 8, kind: .nema, direction: .output, face: .rear)),
+                     ports: [GearPort(name: "AC Inlet (cord)", kind: .nema, direction: .input, face: .rear)] +
+                        GearPort.series(base: "Outlet", count: 8, kind: .nema, direction: .output, face: .rear)),
             GearItem(manufacturer: "Generic", model: "24-Port Cat6 Patch Panel", category: .patch, rackUnits: 1,
                      depthInches: 4, weightLbs: 2, price: 60,
-                     ports: Port.series(base: "Front", count: 24, kind: .rj45, direction: .bidirectional, face: .front) +
-                        Port.series(base: "Rear", count: 24, kind: .rj45, direction: .bidirectional, face: .rear)),
+                     ports: GearPort.series(base: "Front", count: 24, kind: .rj45, direction: .bidirectional, face: .front) +
+                        GearPort.series(base: "Rear", count: 24, kind: .rj45, direction: .bidirectional, face: .rear)),
             GearItem(manufacturer: "Generic", model: "16-Ch XLR Patch Panel", category: .patch, rackUnits: 1,
                      depthInches: 3, weightLbs: 3, price: 120,
-                     ports: Port.series(base: "Front", count: 16, kind: .xlr, direction: .bidirectional, face: .front) +
-                        Port.series(base: "Rear", count: 16, kind: .xlr, direction: .bidirectional, face: .rear)),
+                     ports: GearPort.series(base: "Front", count: 16, kind: .xlr, direction: .bidirectional, face: .front) +
+                        GearPort.series(base: "Rear", count: 16, kind: .xlr, direction: .bidirectional, face: .rear)),
             GearItem(manufacturer: "Generic", model: "16-Port Gigabit PoE Switch", category: .networking, rackUnits: 1,
                      depthInches: 10, weightLbs: 6, powerWatts: 200, price: 350,
                      notes: "Placeholder — replace with your actual switch (dedicated VLAN/QoS for Dante recommended).",
-                     ports: Port.series(base: "Port", count: 16, kind: .rj45, direction: .bidirectional, face: .front) +
+                     ports: GearPort.series(base: "Port", count: 16, kind: .rj45, direction: .bidirectional, face: .front) +
                         [iec()]),
             GearItem(manufacturer: "Generic", model: "Mac mini on 1U Shelf", category: .computer, rackUnits: 1,
                      depthInches: 14, weightLbs: 6, powerWatts: 65, price: 700,
                      notes: "ProPresenter / playback / streaming machine.",
-                     ports: [Port(name: "HDMI Out", kind: .hdmi, direction: .output, face: .rear),
-                             Port(name: "Ethernet", kind: .rj45, direction: .bidirectional, face: .rear),
-                             Port(name: "USB-C / Thunderbolt", kind: .usb, direction: .bidirectional, face: .rear),
+                     ports: [GearPort(name: "HDMI Out", kind: .hdmi, direction: .output, face: .rear),
+                             GearPort(name: "Ethernet", kind: .rj45, direction: .bidirectional, face: .rear),
+                             GearPort(name: "USB-C / Thunderbolt", kind: .usb, direction: .bidirectional, face: .rear),
                              iec()]),
             GearItem(manufacturer: "Generic", model: "2U UPS (1500VA)", category: .power, rackUnits: 2,
                      depthInches: 18, weightLbs: 35, powerWatts: 30, price: 500,
                      notes: "Watts listed is self-consumption. Keep console, network and stage boxes on UPS.",
-                     ports: [Port(name: "AC Inlet", kind: .nema, direction: .input, face: .rear)] +
-                        Port.series(base: "Battery Outlet", count: 6, kind: .nema, direction: .output, face: .rear)),
+                     ports: [GearPort(name: "AC Inlet", kind: .nema, direction: .input, face: .rear)] +
+                        GearPort.series(base: "Battery Outlet", count: 6, kind: .nema, direction: .output, face: .rear)),
         ]
     }
 }

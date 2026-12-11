@@ -501,7 +501,7 @@ final class AppState {
 
     // MARK: - Cables
 
-    func newCable(from placementID: UUID? = nil, port: Port? = nil) {
+    func newCable(from placementID: UUID? = nil, port: GearPort? = nil) {
         var cable = Cable()
         cable.from = CableEnd(placementID: placementID, portID: port?.id)
         if let port { cable.type = CableType.suggested(for: port.kind) }

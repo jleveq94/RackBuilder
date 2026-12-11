@@ -176,7 +176,7 @@ public enum CableColor: String, Codable, CaseIterable, Identifiable, Sendable {
 
 // MARK: - Port
 
-public struct Port: Identifiable, Codable, Hashable, Sendable {
+public struct GearPort: Identifiable, Codable, Hashable, Sendable {
     public var id: UUID
     public var name: String
     public var kind: PortKind
@@ -205,10 +205,10 @@ public struct Port: Identifiable, Codable, Hashable, Sendable {
 
     /// Generates a numbered run of ports, e.g. "Input 1" … "Input 16".
     public static func series(base: String, start: Int = 1, count: Int, kind: PortKind,
-                              direction: PortDirection, face: RackFace) -> [Port] {
+                              direction: PortDirection, face: RackFace) -> [GearPort] {
         guard count > 0 else { return [] }
         return (0..<count).map { i in
-            Port(name: "\(base) \(start + i)", kind: kind, direction: direction, face: face)
+            GearPort(name: "\(base) \(start + i)", kind: kind, direction: direction, face: face)
         }
     }
 }
@@ -231,7 +231,7 @@ public struct GearItem: Identifiable, Codable, Hashable, Sendable {
     public var notes: String
     public var frontImage: Data?
     public var rearImage: Data?
-    public var ports: [Port]
+    public var ports: [GearPort]
     public var tintHex: String
 
     public init(id: UUID = UUID(), manufacturer: String = "", model: String = "",
@@ -239,7 +239,7 @@ public struct GearItem: Identifiable, Codable, Hashable, Sendable {
                 depthInches: Double? = nil, weightLbs: Double? = nil, powerWatts: Double? = nil,
                 heatBTU: Double? = nil, price: Double? = nil, productURL: String = "",
                 notes: String = "", frontImage: Data? = nil, rearImage: Data? = nil,
-                ports: [Port] = [], tintHex: String? = nil) {
+                ports: [GearPort] = [], tintHex: String? = nil) {
         self.id = id
         self.manufacturer = manufacturer
         self.model = model
@@ -279,7 +279,7 @@ public struct GearItem: Identifiable, Codable, Hashable, Sendable {
         notes = c.decode(.notes, default: "")
         frontImage = try c.decodeIfPresent(Data.self, forKey: .frontImage)
         rearImage = try c.decodeIfPresent(Data.self, forKey: .rearImage)
-        ports = c.decode(.ports, default: [Port]())
+        ports = c.decode(.ports, default: [GearPort]())
         tintHex = c.decode(.tintHex, default: category.defaultTint)
     }
 
@@ -297,7 +297,7 @@ public struct GearItem: Identifiable, Codable, Hashable, Sendable {
 
     public func image(for face: RackFace) -> Data? { face == .front ? frontImage : rearImage }
 
-    public func port(id: UUID?) -> Port? {
+    public func port(id: UUID?) -> GearPort? {
         guard let id else { return nil }
         return ports.first { $0.id == id }
     }

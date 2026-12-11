@@ -74,7 +74,7 @@ final class ReportTests: XCTestCase {
     }
 
     func testCableLabelsAndRemoval() {
-        let g = GearItem(model: "Box", ports: [Port(name: "In 1")])
+        let g = GearItem(model: "Box", ports: [GearPort(name: "In 1")])
         var project = Project(racks: [Rack(units: 4)], gear: [g])
         let p = Placement(gearID: g.id, bottomU: 1)
         project.racks[0].placements = [p]
