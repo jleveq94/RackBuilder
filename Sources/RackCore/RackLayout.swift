@@ -96,6 +96,62 @@ public enum RackLayout {
         return nil
     }
 
+    // MARK: Shelves
+
+    /// Devices sitting on a shelf: same rails, fully inside its height, and
+    /// overlapping it horizontally.
+    public static func riders(of shelf: Placement, in rack: Rack,
+                              lookup: (UUID) -> GearItem?) -> [Placement] {
+        guard let sg = lookup(shelf.gearID), sg.holdsGear else { return [] }
+        let shelfRange = range(bottomU: shelf.bottomU, units: sg.rackUnits)
+        let shelfCols = columns(start: shelf.column, width: sg.width)
+        return rack.placements.filter { p in
+            guard p.id != shelf.id, p.face == shelf.face, let g = lookup(p.gearID), !g.holdsGear else { return false }
+            let r = range(bottomU: p.bottomU, units: g.rackUnits)
+            return shelfRange.lowerBound <= r.lowerBound && r.upperBound <= shelfRange.upperBound
+                && columns(start: p.column, width: g.width).overlaps(shelfCols)
+        }
+    }
+
+    /// Finds the nearest position (bottom U) where a shelf and everything on it
+    /// can move together, keeping the gear in the same spots on the shelf.
+    public static func nearestGroupSlot(shelf: Placement, riders: [Placement], to requested: Int,
+                                        face: RackFace, in rack: Rack, maxDistance: Int = 2,
+                                        lookup: (UUID) -> GearItem?) -> Int? {
+        guard let shelfGear = lookup(shelf.gearID) else { return nil }
+        let groupIDs = Set(riders.map(\.id)).union([shelf.id])
+        var base = rack
+        base.placements.removeAll { groupIDs.contains($0.id) }
+
+        for d in 0...maxDistance {
+            for candidate in d == 0 ? [requested] : [requested + d, requested - d] {
+                guard check(gear: shelfGear, bottomU: candidate, column: shelf.column, face: face,
+                            in: base, lookup: lookup) == nil else { continue }
+                var trial = base
+                var movedShelf = shelf
+                movedShelf.bottomU = candidate
+                movedShelf.face = face
+                trial.placements.append(movedShelf)
+                let delta = candidate - shelf.bottomU
+                var fits = true
+                for rider in riders {
+                    guard let g = lookup(rider.gearID) else { continue }
+                    var m = rider
+                    m.bottomU += delta
+                    m.face = face
+                    if check(gear: g, bottomU: m.bottomU, column: m.column, face: face, in: trial,
+                             lookup: lookup) != nil {
+                        fits = false
+                        break
+                    }
+                    trial.placements.append(m)
+                }
+                if fits { return candidate }
+            }
+        }
+        return nil
+    }
+
     /// Number of distinct rack units with anything mounted in them.
     public static func usedUnits(in rack: Rack, lookup: (UUID) -> GearItem?) -> Int {
         var used = Set<Int>()

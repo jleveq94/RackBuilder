@@ -56,18 +56,35 @@ final class FractionalWidthTests: XCTestCase {
         let lookup: (UUID) -> GearItem? = { id in [half, third, full].first { $0.id == id } }
 
         rack.placements = [Placement(gearID: half.id, bottomU: 4, column: 0)]
-        XCTAssertNil(RackLayout.check(gear: half, bottomU: 4, column: 3, face: .front, in: rack, lookup: lookup))
+        XCTAssertNil(RackLayout.check(gear: half, bottomU: 4, column: 6, face: .front, in: rack, lookup: lookup))
         XCTAssertNotNil(RackLayout.check(gear: half, bottomU: 4, column: 0, face: .front, in: rack, lookup: lookup))
+        // A centered half overlaps the left half.
+        XCTAssertNotNil(RackLayout.check(gear: half, bottomU: 4, column: 3, face: .front, in: rack, lookup: lookup))
         XCTAssertNotNil(RackLayout.check(gear: full, bottomU: 4, face: .front, in: rack, lookup: lookup))
-        // A third fits in the right-hand third (columns 4-5) but not the center (2-3).
-        XCTAssertNil(RackLayout.check(gear: third, bottomU: 4, column: 4, face: .front, in: rack, lookup: lookup))
-        XCTAssertNotNil(RackLayout.check(gear: third, bottomU: 4, column: 2, face: .front, in: rack, lookup: lookup))
+        // A third fits on the right (8-11) but not centered (4-7).
+        XCTAssertNil(RackLayout.check(gear: third, bottomU: 4, column: 8, face: .front, in: rack, lookup: lookup))
+        XCTAssertNotNil(RackLayout.check(gear: third, bottomU: 4, column: 4, face: .front, in: rack, lookup: lookup))
         // Free-slot search finds the right half in the same U.
         XCTAssertEqual(RackLayout.firstFreeSlot(for: half, face: .front, in: rack, lookup: lookup),
-                       RackSlot(bottomU: 4, column: 3))
-        // Drop on the occupied left half snaps over to the right half.
-        XCTAssertEqual(RackLayout.nearestFreeSlot(to: 4, column: 1, for: half, face: .front, in: rack, lookup: lookup),
-                       RackSlot(bottomU: 4, column: 3))
+                       RackSlot(bottomU: 4, column: 6))
+        // Drop near the occupied left/center moves over to the right half.
+        XCTAssertEqual(RackLayout.nearestFreeSlot(to: 4, column: 2, for: half, face: .front, in: rack, lookup: lookup),
+                       RackSlot(bottomU: 4, column: 6))
+    }
+
+    func testCenteredDeviceAlone() {
+        let half = GearItem(model: "Half", rackUnits: 1, width: .half)
+        var rack = Rack(units: 2)
+        let lookup: (UUID) -> GearItem? = { id in id == half.id ? half : nil }
+        XCTAssertNil(RackLayout.check(gear: half, bottomU: 1, column: 3, face: .front, in: rack, lookup: lookup))
+        rack.placements = [Placement(gearID: half.id, bottomU: 1, column: 3)]
+        // Centered half leaves no room for another half in that U.
+        for col in RackWidth.half.positions {
+            XCTAssertNotNil(RackLayout.check(gear: half, bottomU: 1, column: col, face: .front, in: rack, lookup: lookup))
+        }
+        XCTAssertEqual(RackWidth.half.positionName(column: 3), "Center")
+        XCTAssertEqual(RackWidth.third.positionName(column: 4), "Center")
+        XCTAssertEqual(RackWidth.third.positionName(column: 8), "Right")
     }
 
     func testGearSitsOnShelf() {
@@ -82,15 +99,50 @@ final class FractionalWidthTests: XCTestCase {
         XCTAssertNotNil(RackLayout.check(gear: tall, bottomU: 1, column: 0, face: .front, in: rack, lookup: lookup))
         rack.placements.append(Placement(gearID: mini.id, bottomU: 1, column: 0))
         XCTAssertNotNil(RackLayout.check(gear: mini, bottomU: 1, column: 0, face: .front, in: rack, lookup: lookup))
-        XCTAssertNil(RackLayout.check(gear: mini, bottomU: 1, column: 2, face: .front, in: rack, lookup: lookup))
+        XCTAssertNil(RackLayout.check(gear: mini, bottomU: 1, column: 4, face: .front, in: rack, lookup: lookup))
+    }
+
+    func testShelfMovesWithItsGear() {
+        let shelf = GearItem(model: "2U Shelf", category: .accessory, rackUnits: 2, holdsGear: true)
+        let mini = GearItem(model: "Mini", rackUnits: 2, width: .third)
+        let blank = GearItem(model: "Blank", category: .accessory, rackUnits: 1)
+        let shelfP = Placement(gearID: shelf.id, bottomU: 1)
+        let miniP = Placement(gearID: mini.id, bottomU: 1, column: 4)
+        var rack = Rack(units: 8)
+        rack.placements = [shelfP, miniP, Placement(gearID: blank.id, bottomU: 5)]
+        let lookup: (UUID) -> GearItem? = { id in [shelf, mini, blank].first { $0.id == id } }
+
+        let riders = RackLayout.riders(of: shelfP, in: rack, lookup: lookup)
+        XCTAssertEqual(riders.map(\.id), [miniP.id])
+        // Move up to U3-4: fine.
+        XCTAssertEqual(RackLayout.nearestGroupSlot(shelf: shelfP, riders: riders, to: 3, face: .front, in: rack,
+                                                   maxDistance: 0, lookup: lookup), 3)
+        // U4-5 collides with the blank at U5.
+        XCTAssertNil(RackLayout.nearestGroupSlot(shelf: shelfP, riders: riders, to: 4, face: .front, in: rack,
+                                                 maxDistance: 0, lookup: lookup))
+        // U6-7 is above the blank: fine.
+        XCTAssertEqual(RackLayout.nearestGroupSlot(shelf: shelfP, riders: riders, to: 6, face: .front, in: rack,
+                                                   maxDistance: 0, lookup: lookup), 6)
     }
 
     func testWidthSnapping() {
-        XCTAssertEqual(RackWidth.half.snap(column: 2), 0)
+        XCTAssertEqual(RackWidth.half.snap(column: 1), 0)
         XCTAssertEqual(RackWidth.half.snap(column: 4), 3)
-        XCTAssertEqual(RackWidth.third.snap(column: 3), 2)
-        XCTAssertEqual(RackWidth.third.snap(column: 5), 4)
+        XCTAssertEqual(RackWidth.half.snap(column: 5), 6)
+        XCTAssertEqual(RackWidth.third.snap(column: 3), 4)
+        XCTAssertEqual(RackWidth.third.snap(column: 7), 8)
         XCTAssertEqual(RackWidth.full.snap(column: 5), 0)
+        XCTAssertEqual(RackWidth.half.centerColumn, 3)
+        XCTAssertEqual(RackWidth.third.centerColumn, 4)
+    }
+
+    func testPlacementColumnMigratesFromSixths() throws {
+        let gearID = UUID()
+        let old = #"{"gearID":"\#(gearID.uuidString)","bottomU":2,"column":3}"#
+        let p = try JSONDecoder().decode(Placement.self, from: Data(old.utf8))
+        XCTAssertEqual(p.column, 6)
+        let roundTrip = try JSONDecoder().decode(Placement.self, from: JSONEncoder().encode(p))
+        XCTAssertEqual(roundTrip.column, 6)
     }
 
     func testOldFilesDecodeAsFullWidthAndShelvesHoldGear() throws {

@@ -5,8 +5,10 @@ import RackCore
 struct RackInteraction {
     var onSelectPlacement: (UUID) -> Void
     var onSelectRack: () -> Void
-    /// payload, U under the cursor, column (sixths) under the cursor, rack face → accepted?
+    /// payload, U under the cursor, column (twelfths, from the front) under the cursor, rack face → accepted?
     var onDrop: (String, Int, Int, RackFace) -> Bool
+    /// placement, new start column (Left / Center / Right for narrow gear)
+    var onSetColumn: (UUID, Int) -> Void
     var onEditGear: (UUID) -> Void
     var onRemove: (UUID) -> Void
     var onDuplicate: (UUID) -> Void
@@ -149,8 +151,9 @@ struct RackElevation: View {
         .dropDestination(for: String.self) { items, location in
             guard let payload = items.first, let interaction else { return false }
             let row = max(0, min(rack.units - 1, Int(location.y / uH)))
-            let seen = max(0, min(5, Int(location.x / (innerW / 6))))
-            let column = face == .front ? seen : 5 - seen
+            let grid = RackWidth.gridColumns
+            let seen = max(0, min(grid - 1, Int(location.x / (innerW / CGFloat(grid)))))
+            let column = face == .front ? seen : grid - 1 - seen
             return interaction.onDrop(payload, rack.units - row, column, face)
         } isTargeted: { isTargeted = $0 }
     }
@@ -176,7 +179,8 @@ struct RackElevation: View {
             let w = innerW * CGFloat(g.width.fraction)
             // Columns are measured from the front-left; the rear view is mirrored.
             let col = g.width.snap(column: p.column)
-            let x = innerW * CGFloat(face == .front ? col : 6 - col - g.width.columns) / 6
+            let grid = RackWidth.gridColumns
+            let x = innerW * CGFloat(face == .front ? col : grid - col - g.width.columns) / CGFloat(grid)
             let isSelected = p.id == selectedPlacementID
             let isLinked = highlighted.contains(p.id)
             let name = project.displayName(of: p)
@@ -216,6 +220,14 @@ struct RackElevation: View {
                         Divider()
                         Button("Duplicate") { i.onDuplicate(p.id) }
                         Button("Move to \(p.face.opposite.rawValue) Rails") { i.onFlip(p.id) }
+                        if g.width != .full {
+                            Menu("Position") {
+                                ForEach(g.width.positions, id: \.self) { c in
+                                    Button(g.width.positionName(column: c)) { i.onSetColumn(p.id, c) }
+                                        .disabled(c == col)
+                                }
+                            }
+                        }
                         Divider()
                         Button("Remove From Rack", role: .destructive) { i.onRemove(p.id) }
                     }

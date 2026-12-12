@@ -217,6 +217,7 @@ struct ElevationView: View {
             onRemove: { id in state.removePlacement(id) },
             onDuplicate: { id in state.duplicatePlacement(id) },
             onFlip: { id in state.flipFace(id) },
+            onSetColumn: { id, column in state.setColumn(id, column) },
             onNewCable: { id in state.newCable(from: id) })
     }
 }

@@ -174,17 +174,21 @@ public enum CableColor: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Horizontal size of a device. Positions are measured in sixths of the
-/// 19" rail width so halves and thirds can share a rack space.
+/// Horizontal size of a device. Positions are measured in twelfths of the
+/// 19" rail width so halves and thirds can share a rack space, and either can
+/// sit centered. (Raw values are kept from the original sixths-based format.)
 public enum RackWidth: Int, Codable, CaseIterable, Identifiable, Sendable {
     case full = 6
     case half = 3
     case third = 2
 
+    /// Number of horizontal grid columns across a rack.
+    public static let gridColumns = 12
+
     public var id: Int { rawValue }
-    /// Width in sixths of the rack.
-    public var columns: Int { rawValue }
-    public var fraction: Double { Double(rawValue) / 6 }
+    /// Width in twelfths of the rack.
+    public var columns: Int { rawValue * 2 }
+    public var fraction: Double { Double(columns) / Double(Self.gridColumns) }
 
     public var label: String {
         switch self {
@@ -202,20 +206,29 @@ public enum RackWidth: Int, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Allowed starting columns, left to right.
-    public var positions: [Int] { Array(stride(from: 0, to: 6, by: rawValue)) }
+    /// Allowed starting columns, left to right: left, center, right.
+    public var positions: [Int] {
+        switch self {
+        case .full: return [0]
+        case .half: return [0, 3, 6]
+        case .third: return [0, 4, 8]
+        }
+    }
 
-    /// Snaps an arbitrary column (0…5) to the nearest allowed position.
+    /// The centered position.
+    public var centerColumn: Int { (Self.gridColumns - columns) / 2 }
+
+    /// Snaps an arbitrary start column to the nearest allowed position.
     public func snap(column: Int) -> Int {
-        let c = max(0, min(5, column))
-        return min((c / rawValue) * rawValue, 6 - rawValue)
+        positions.min { abs($0 - column) < abs($1 - column) } ?? 0
     }
 
     public func positionName(column: Int) -> String {
-        switch self {
-        case .full: return ""
-        case .half: return column < 3 ? "Left" : "Right"
-        case .third: return column < 2 ? "Left" : (column < 4 ? "Center" : "Right")
+        guard self != .full else { return "" }
+        switch snap(column: column) {
+        case 0: return "Left"
+        case centerColumn: return "Center"
+        default: return "Right"
         }
     }
 }
@@ -372,7 +385,8 @@ public struct Placement: Identifiable, Codable, Hashable, Sendable {
     public var label: String
     /// Power circuit / PDU feed, e.g. "A", "B", "UPS".
     public var circuit: String
-    /// Horizontal start in sixths of the rack width (0 = left edge).
+    /// Horizontal start in twelfths of the rack width, measured from the
+    /// front-left (0 = left edge).
     public var column: Int
     public var notes: String
 
@@ -388,7 +402,19 @@ public struct Placement: Identifiable, Codable, Hashable, Sendable {
         self.notes = notes
     }
 
-    enum CodingKeys: String, CodingKey { case id, gearID, bottomU, face, label, circuit, notes, column }
+    enum CodingKeys: String, CodingKey { case id, gearID, bottomU, face, label, circuit, notes, column12, column }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(gearID, forKey: .gearID)
+        try c.encode(bottomU, forKey: .bottomU)
+        try c.encode(face, forKey: .face)
+        try c.encode(label, forKey: .label)
+        try c.encode(circuit, forKey: .circuit)
+        try c.encode(notes, forKey: .notes)
+        try c.encode(column, forKey: .column12)
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -398,7 +424,12 @@ public struct Placement: Identifiable, Codable, Hashable, Sendable {
         face = c.decode(.face, default: RackFace.front)
         label = c.decode(.label, default: "")
         circuit = c.decode(.circuit, default: "A")
-        column = c.decode(.column, default: 0)
+        // "column" was in sixths in earlier versions; "column12" is twelfths.
+        if let twelfths = try c.decodeIfPresent(Int.self, forKey: .column12) {
+            column = twelfths
+        } else {
+            column = c.decode(.column, default: 0) * 2
+        }
         notes = c.decode(.notes, default: "")
     }
 }

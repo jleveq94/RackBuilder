@@ -74,7 +74,7 @@ struct GearEditorView: View {
                 }
                 .pickerStyle(.segmented)
                 if gear.width != .full {
-                    Text("Up to \(6 / gear.width.columns) of these fit side by side in one rack space. Mount them on a shelf or a rack kit.")
+                    Text("Up to \(RackWidth.gridColumns / gear.width.columns) of these fit side by side in one rack space. Mount them on a shelf or a rack kit.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

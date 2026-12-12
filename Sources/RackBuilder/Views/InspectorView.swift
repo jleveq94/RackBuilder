@@ -59,6 +59,16 @@ struct PlacementInspector: View {
                     }
                     .buttonStyle(.borderless)
                 }
+                if gear.width != .full {
+                    Picker("Side to side", selection: Binding(
+                        get: { gear.width.snap(column: placement.column) },
+                        set: { state.setColumn(placement.id, $0) })) {
+                        ForEach(gear.width.positions, id: \.self) { c in
+                            Text(gear.width.positionName(column: c)).tag(c)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
                 Picker("Mounted on", selection: Binding(
                     get: { placement.face },
                     set: { f in if f != placement.face { state.flipFace(placement.id) } })) {

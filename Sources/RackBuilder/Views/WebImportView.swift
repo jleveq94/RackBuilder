@@ -355,7 +355,7 @@ struct ImportPanel: View {
                         .pickerStyle(.segmented)
                         Stepper("Height: \(model.rackUnits)U", value: $model.rackUnits, in: 1...20)
                         if model.width != .full {
-                            Text("\(6 / model.width.columns) of these fit side by side in one rack space.")
+                            Text("\(RackWidth.gridColumns / model.width.columns) of these fit side by side in one rack space.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
