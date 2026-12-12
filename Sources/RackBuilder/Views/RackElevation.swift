@@ -7,12 +7,12 @@ struct RackInteraction {
     var onSelectRack: () -> Void
     /// payload, U under the cursor, column (twelfths, from the front) under the cursor, rack face → accepted?
     var onDrop: (String, Int, Int, RackFace) -> Bool
-    /// placement, new start column (Left / Center / Right for narrow gear)
-    var onSetColumn: (UUID, Int) -> Void
     var onEditGear: (UUID) -> Void
     var onRemove: (UUID) -> Void
     var onDuplicate: (UUID) -> Void
     var onFlip: (UUID) -> Void
+    /// placement, new start column (Left / Center / Right for narrow gear)
+    var onSetColumn: (UUID, Int) -> Void
     var onNewCable: (UUID) -> Void
 }
 
