@@ -174,6 +174,52 @@ public enum CableColor: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Horizontal size of a device. Positions are measured in sixths of the
+/// 19" rail width so halves and thirds can share a rack space.
+public enum RackWidth: Int, Codable, CaseIterable, Identifiable, Sendable {
+    case full = 6
+    case half = 3
+    case third = 2
+
+    public var id: Int { rawValue }
+    /// Width in sixths of the rack.
+    public var columns: Int { rawValue }
+    public var fraction: Double { Double(rawValue) / 6 }
+
+    public var label: String {
+        switch self {
+        case .full: return "Full width (19\")"
+        case .half: return "Half rack"
+        case .third: return "Third rack"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .full: return "Full"
+        case .half: return "1/2"
+        case .third: return "1/3"
+        }
+    }
+
+    /// Allowed starting columns, left to right.
+    public var positions: [Int] { Array(stride(from: 0, to: 6, by: rawValue)) }
+
+    /// Snaps an arbitrary column (0…5) to the nearest allowed position.
+    public func snap(column: Int) -> Int {
+        let c = max(0, min(5, column))
+        return min((c / rawValue) * rawValue, 6 - rawValue)
+    }
+
+    public func positionName(column: Int) -> String {
+        switch self {
+        case .full: return ""
+        case .half: return column < 3 ? "Left" : "Right"
+        case .third: return column < 2 ? "Left" : (column < 4 ? "Center" : "Right")
+        }
+    }
+}
+
 // MARK: - Port
 
 public struct GearPort: Identifiable, Codable, Hashable, Sendable {
@@ -233,13 +279,17 @@ public struct GearItem: Identifiable, Codable, Hashable, Sendable {
     public var rearImage: Data?
     public var ports: [GearPort]
     public var tintHex: String
+    public var width: RackWidth
+    /// Shelves and trays: other gear can sit inside their rack space.
+    public var holdsGear: Bool
 
     public init(id: UUID = UUID(), manufacturer: String = "", model: String = "",
                 category: GearCategory = .other, rackUnits: Int = 1,
                 depthInches: Double? = nil, weightLbs: Double? = nil, powerWatts: Double? = nil,
                 heatBTU: Double? = nil, price: Double? = nil, productURL: String = "",
                 notes: String = "", frontImage: Data? = nil, rearImage: Data? = nil,
-                ports: [GearPort] = [], tintHex: String? = nil) {
+                ports: [GearPort] = [], tintHex: String? = nil, width: RackWidth = .full,
+                holdsGear: Bool = false) {
         self.id = id
         self.manufacturer = manufacturer
         self.model = model
@@ -256,11 +306,13 @@ public struct GearItem: Identifiable, Codable, Hashable, Sendable {
         self.rearImage = rearImage
         self.ports = ports
         self.tintHex = tintHex ?? category.defaultTint
+        self.width = width
+        self.holdsGear = holdsGear
     }
 
     enum CodingKeys: String, CodingKey {
         case id, manufacturer, model, category, rackUnits, depthInches, weightLbs, powerWatts
-        case heatBTU, price, productURL, notes, frontImage, rearImage, ports, tintHex
+        case heatBTU, price, productURL, notes, frontImage, rearImage, ports, tintHex, width, holdsGear
     }
 
     public init(from decoder: Decoder) throws {
@@ -281,6 +333,10 @@ public struct GearItem: Identifiable, Codable, Hashable, Sendable {
         rearImage = try c.decodeIfPresent(Data.self, forKey: .rearImage)
         ports = c.decode(.ports, default: [GearPort]())
         tintHex = c.decode(.tintHex, default: category.defaultTint)
+        width = c.decode(.width, default: RackWidth.full)
+        // Older libraries: treat existing shelves as gear-holding.
+        holdsGear = c.decode(.holdsGear,
+                             default: category == .accessory && model.localizedCaseInsensitiveContains("shelf"))
     }
 
     public var displayName: String {
@@ -316,20 +372,23 @@ public struct Placement: Identifiable, Codable, Hashable, Sendable {
     public var label: String
     /// Power circuit / PDU feed, e.g. "A", "B", "UPS".
     public var circuit: String
+    /// Horizontal start in sixths of the rack width (0 = left edge).
+    public var column: Int
     public var notes: String
 
     public init(id: UUID = UUID(), gearID: UUID, bottomU: Int, face: RackFace = .front,
-                label: String = "", circuit: String = "A", notes: String = "") {
+                label: String = "", circuit: String = "A", notes: String = "", column: Int = 0) {
         self.id = id
         self.gearID = gearID
         self.bottomU = bottomU
         self.face = face
         self.label = label
         self.circuit = circuit
+        self.column = column
         self.notes = notes
     }
 
-    enum CodingKeys: String, CodingKey { case id, gearID, bottomU, face, label, circuit, notes }
+    enum CodingKeys: String, CodingKey { case id, gearID, bottomU, face, label, circuit, notes, column }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -339,6 +398,7 @@ public struct Placement: Identifiable, Codable, Hashable, Sendable {
         face = c.decode(.face, default: RackFace.front)
         label = c.decode(.label, default: "")
         circuit = c.decode(.circuit, default: "A")
+        column = c.decode(.column, default: 0)
         notes = c.decode(.notes, default: "")
     }
 }

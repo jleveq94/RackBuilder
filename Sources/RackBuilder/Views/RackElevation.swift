@@ -5,8 +5,8 @@ import RackCore
 struct RackInteraction {
     var onSelectPlacement: (UUID) -> Void
     var onSelectRack: () -> Void
-    /// payload, U under the cursor → accepted?
-    var onDrop: (String, Int) -> Bool
+    /// payload, U under the cursor, column (sixths) under the cursor, rack face → accepted?
+    var onDrop: (String, Int, Int, RackFace) -> Bool
     var onEditGear: (UUID) -> Void
     var onRemove: (UUID) -> Void
     var onDuplicate: (UUID) -> Void
@@ -130,11 +130,15 @@ struct RackElevation: View {
             }
             .frame(width: innerW, height: bodyH)
 
-            // Devices on the opposite rails are seen from behind; draw them first.
+            // Devices on the opposite rails are seen from behind; draw them first,
+            // then shelves, then whatever sits on them.
             ForEach(rack.placements.filter { $0.face != face }) { p in
                 tile(p, facing: false)
             }
-            ForEach(rack.placements.filter { $0.face == face }) { p in
+            ForEach(rack.placements.filter { $0.face == face && holdsGear($0) }) { p in
+                tile(p, facing: true)
+            }
+            ForEach(rack.placements.filter { $0.face == face && !holdsGear($0) }) { p in
                 tile(p, facing: true)
             }
         }
@@ -145,7 +149,9 @@ struct RackElevation: View {
         .dropDestination(for: String.self) { items, location in
             guard let payload = items.first, let interaction else { return false }
             let row = max(0, min(rack.units - 1, Int(location.y / uH)))
-            return interaction.onDrop(payload, rack.units - row)
+            let seen = max(0, min(5, Int(location.x / (innerW / 6))))
+            let column = face == .front ? seen : 5 - seen
+            return interaction.onDrop(payload, rack.units - row, column, face)
         } isTargeted: { isTargeted = $0 }
     }
 
@@ -153,6 +159,10 @@ struct RackElevation: View {
         RoundedRectangle(cornerRadius: 2)
             .fill(Color(white: 0.25))
             .frame(width: max(20, scale * 1.5), height: max(5, scale * 0.3))
+    }
+
+    private func holdsGear(_ p: Placement) -> Bool {
+        project.gear(id: p.gearID)?.holdsGear ?? false
     }
 
     // MARK: Device tile
@@ -163,15 +173,20 @@ struct RackElevation: View {
             let top = p.bottomU + g.rackUnits - 1
             let y = CGFloat(rack.units - top) * uH
             let h = CGFloat(g.rackUnits) * uH
+            let w = innerW * CGFloat(g.width.fraction)
+            // Columns are measured from the front-left; the rear view is mirrored.
+            let col = g.width.snap(column: p.column)
+            let x = innerW * CGFloat(face == .front ? col : 6 - col - g.width.columns) / 6
             let isSelected = p.id == selectedPlacementID
             let isLinked = highlighted.contains(p.id)
             let name = project.displayName(of: p)
             let topLabel = "U\(rack.displayNumber(forU: top))"
             let span = g.rackUnits > 1 ? "\(topLabel)–U\(rack.displayNumber(forU: p.bottomU))" : topLabel
-            let tip = "\(name) — \(span) · \(p.face.rawValue) rails · Circuit \(p.circuit)"
+            let side = g.width == .full ? "" : " \(g.width.positionName(column: col).lowercased()) \(g.width.shortLabel)"
+            let tip = "\(name) — \(span)\(side) · \(p.face.rawValue) rails · Circuit \(p.circuit)"
 
             GearFaceView(gear: g, label: name, showingRear: !facing, scale: scale)
-                .frame(width: innerW, height: h)
+                .frame(width: w, height: h)
                 .overlay(
                     Rectangle()
                         .stroke(isSelected ? Color.accentColor : (isLinked ? Color.orange : Color.clear),
@@ -187,12 +202,12 @@ struct RackElevation: View {
                             .padding(3)
                     }
                 }
-                .offset(y: y)
+                .offset(x: x, y: y)
                 .help(tip)
                 .onTapGesture { interaction?.onSelectPlacement(p.id) }
                 .draggable(DragPayload.placement(p.id)) {
                     GearFaceView(gear: g, label: name, showingRear: !facing, scale: 10)
-                        .frame(width: 190, height: 17.5 * CGFloat(g.rackUnits))
+                        .frame(width: 190 * CGFloat(g.width.fraction), height: 17.5 * CGFloat(g.rackUnits))
                 }
                 .contextMenu {
                     if let i = interaction {
@@ -242,7 +257,8 @@ struct GearFaceView: View {
                 tint: Color(hex: gear.tintHex),
                 scale: scale,
                 units: gear.rackUnits,
-                showingRear: showingRear)
+                showingRear: showingRear,
+                showEars: gear.width == .full)
         }
     }
 }
@@ -254,6 +270,7 @@ struct PlaceholderFaceplate: View {
     let scale: CGFloat
     let units: Int
     var showingRear = false
+    var showEars = true
 
     private var uH: CGFloat { 1.75 * scale }
 
@@ -262,10 +279,12 @@ struct PlaceholderFaceplate: View {
             Rectangle().fill(
                 LinearGradient(colors: [tint.opacity(showingRear ? 0.6 : 1), tint.opacity(showingRear ? 0.45 : 0.8)],
                                startPoint: .top, endPoint: .bottom))
-            HStack {
-                ear
-                Spacer()
-                ear
+            if showEars {
+                HStack {
+                    ear
+                    Spacer()
+                    ear
+                }
             }
             VStack(spacing: 2) {
                 Text(title)
@@ -279,7 +298,7 @@ struct PlaceholderFaceplate: View {
             .foregroundStyle(.white)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
-            .padding(.horizontal, scale * 1.3)
+            .padding(.horizontal, showEars ? scale * 1.3 : 3)
         }
         .overlay(Rectangle().stroke(Color.black.opacity(0.6), lineWidth: 1))
     }

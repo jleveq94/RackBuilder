@@ -32,7 +32,7 @@ struct PlacementInspector: View {
             Section {
                 GearFaceView(gear: gear, label: state.project.displayName(of: placement),
                              showingRear: state.viewFace != placement.face, scale: 13)
-                    .frame(width: 247, height: 22.75 * CGFloat(gear.rackUnits))
+                    .frame(width: 247 * CGFloat(gear.width.fraction), height: 22.75 * CGFloat(gear.rackUnits))
                     .frame(maxWidth: .infinity)
                 Text(gear.displayName).font(.headline)
                 TextField("Label", text: state.placementBinding(placement, \.label, "Rename Device"),
@@ -43,7 +43,17 @@ struct PlacementInspector: View {
                         Text(gear.rackUnits > 1
                              ? "U\(rack.displayNumber(forU: top))–U\(rack.displayNumber(forU: placement.bottomU))"
                              : "U\(rack.displayNumber(forU: top))")
+                        if gear.width != .full {
+                            Text("· \(gear.width.positionName(column: placement.column)) \(gear.width.shortLabel)")
+                                .foregroundStyle(.secondary)
+                        }
                         Spacer()
+                        if gear.width != .full {
+                            Button { state.nudgeSideways(placement.id, by: -1) } label: { Image(systemName: "chevron.left") }
+                                .help("Slide left (as seen from the front)")
+                            Button { state.nudgeSideways(placement.id, by: 1) } label: { Image(systemName: "chevron.right") }
+                                .help("Slide right (as seen from the front)")
+                        }
                         Button { state.nudge(placement.id, by: 1) } label: { Image(systemName: "chevron.up") }
                         Button { state.nudge(placement.id, by: -1) } label: { Image(systemName: "chevron.down") }
                     }
@@ -66,6 +76,7 @@ struct PlacementInspector: View {
             Section("Specs") {
                 LabeledContent("Category", value: gear.category.rawValue)
                 LabeledContent("Height", value: "\(gear.rackUnits)U")
+                LabeledContent("Width", value: gear.width.label)
                 LabeledContent("Power", value: Fmt.num(gear.powerWatts, suffix: " W"))
                 LabeledContent("Current", value: Fmt.num(gear.powerWatts.map { $0 / max(rack.voltage, 1) },
                                                           digits: 2, suffix: " A @ \(Fmt.num(rack.voltage)) V"))

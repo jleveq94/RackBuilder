@@ -88,7 +88,9 @@ struct RackLegend: View {
     let project: Project
 
     var body: some View {
-        let placements = rack.placements.sorted { $0.bottomU > $1.bottomU }
+        let placements = rack.placements.sorted {
+            $0.bottomU != $1.bottomU ? $0.bottomU > $1.bottomU : $0.column < $1.column
+        }
         VStack(alignment: .leading, spacing: 4) {
             Text("Devices").font(.headline)
             ForEach(placements) { p in
@@ -118,6 +120,9 @@ struct RackLegend: View {
         var parts: [String] = []
         let shown = project.displayName(of: p)
         if let g, g.displayName != shown { parts.append(g.displayName) }
+        if let g, g.width != .full {
+            parts.append("\(g.width.positionName(column: p.column)) \(g.width.shortLabel)")
+        }
         if p.face == .rear { parts.append("rear rails") }
         parts.append("Circuit \(p.circuit)")
         if let w = g?.powerWatts { parts.append(Fmt.num(w, suffix: " W")) }

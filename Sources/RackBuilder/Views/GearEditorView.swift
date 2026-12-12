@@ -67,8 +67,18 @@ struct GearEditorView: View {
             }
             Section("Physical") {
                 Stepper(value: $gear.rackUnits, in: 1...20) {
-                    LabeledContent("Rack units", value: "\(gear.rackUnits)U")
+                    LabeledContent("Rack units (height)", value: "\(gear.rackUnits)U")
                 }
+                Picker("Width", selection: $gear.width) {
+                    ForEach(RackWidth.allCases) { w in Text(w.label).tag(w) }
+                }
+                .pickerStyle(.segmented)
+                if gear.width != .full {
+                    Text("Up to \(6 / gear.width.columns) of these fit side by side in one rack space. Mount them on a shelf or a rack kit.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Toggle("Shelf / tray — other gear can sit on it", isOn: $gear.holdsGear)
                 TextField("Depth (in)", text: $depth, prompt: Text("needed for front/rear sharing"))
                 TextField("Weight (lb)", text: $weight)
                 ColorPicker("Placeholder color", selection: $tint, supportsOpacity: false)
@@ -96,11 +106,15 @@ struct GearEditorView: View {
             Text("Rack Preview").font(.headline)
             HStack(spacing: 12) {
                 GearFaceView(gear: previewGear, scale: 18)
-                    .frame(width: 342, height: 31.5 * CGFloat(gear.rackUnits))
+                    .frame(width: 342 * CGFloat(gear.width.fraction), height: 31.5 * CGFloat(gear.rackUnits))
+                    .frame(width: 342, alignment: .leading)
                 GearFaceView(gear: previewGear, showingRear: true, scale: 18)
-                    .frame(width: 342, height: 31.5 * CGFloat(gear.rackUnits))
+                    .frame(width: 342 * CGFloat(gear.width.fraction), height: 31.5 * CGFloat(gear.rackUnits))
+                    .frame(width: 342, alignment: .leading)
             }
-            Text("Photos are stretched to the 19\" × \(gear.rackUnits)U slot. Use Auto-Trim or Crop so the image is just the faceplate, ears included.")
+            Text(gear.width == .full
+                 ? "Photos are stretched to the 19\" × \(gear.rackUnits)U slot. Use Auto-Trim or Crop so the image is just the faceplate, ears included."
+                 : "Photos are stretched to a \(gear.width.shortLabel)-rack × \(gear.rackUnits)U slot. Crop to just the front panel.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

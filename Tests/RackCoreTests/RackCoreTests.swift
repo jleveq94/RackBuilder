@@ -40,9 +40,64 @@ final class RackLayoutTests: XCTestCase {
     func testFirstFreeSlotFillsTopDown() {
         let (project, _, pdu) = makeProject()
         let lookup: (UUID) -> GearItem? = { project.gear(id: $0) }
-        XCTAssertEqual(RackLayout.firstFreeSlot(for: pdu, face: .front, in: project.racks[0], lookup: lookup), 10)
+        XCTAssertEqual(RackLayout.firstFreeSlot(for: pdu, face: .front, in: project.racks[0], lookup: lookup),
+                       RackSlot(bottomU: 10, column: 0))
         XCTAssertEqual(RackLayout.usedUnits(in: project.racks[0], lookup: lookup), 3)
         XCTAssertEqual(RackLayout.emptySpans(in: project.racks[0], lookup: lookup), [8...10, 1...4])
+    }
+}
+
+final class FractionalWidthTests: XCTestCase {
+    func testHalvesAndThirdsShareASpace() {
+        let half = GearItem(model: "Half", rackUnits: 1, width: .half)
+        let third = GearItem(model: "Third", rackUnits: 1, width: .third)
+        let full = GearItem(model: "Full", rackUnits: 1)
+        var rack = Rack(units: 4)
+        let lookup: (UUID) -> GearItem? = { id in [half, third, full].first { $0.id == id } }
+
+        rack.placements = [Placement(gearID: half.id, bottomU: 4, column: 0)]
+        XCTAssertNil(RackLayout.check(gear: half, bottomU: 4, column: 3, face: .front, in: rack, lookup: lookup))
+        XCTAssertNotNil(RackLayout.check(gear: half, bottomU: 4, column: 0, face: .front, in: rack, lookup: lookup))
+        XCTAssertNotNil(RackLayout.check(gear: full, bottomU: 4, face: .front, in: rack, lookup: lookup))
+        // A third fits in the right-hand third (columns 4-5) but not the center (2-3).
+        XCTAssertNil(RackLayout.check(gear: third, bottomU: 4, column: 4, face: .front, in: rack, lookup: lookup))
+        XCTAssertNotNil(RackLayout.check(gear: third, bottomU: 4, column: 2, face: .front, in: rack, lookup: lookup))
+        // Free-slot search finds the right half in the same U.
+        XCTAssertEqual(RackLayout.firstFreeSlot(for: half, face: .front, in: rack, lookup: lookup),
+                       RackSlot(bottomU: 4, column: 3))
+        // Drop on the occupied left half snaps over to the right half.
+        XCTAssertEqual(RackLayout.nearestFreeSlot(to: 4, column: 1, for: half, face: .front, in: rack, lookup: lookup),
+                       RackSlot(bottomU: 4, column: 3))
+    }
+
+    func testGearSitsOnShelf() {
+        let shelf = GearItem(model: "2U Shelf", category: .accessory, rackUnits: 2, holdsGear: true)
+        let mini = GearItem(model: "Mini", rackUnits: 2, width: .third)
+        let tall = GearItem(model: "Tall", rackUnits: 3, width: .half)
+        var rack = Rack(units: 6)
+        rack.placements = [Placement(gearID: shelf.id, bottomU: 1)]
+        let lookup: (UUID) -> GearItem? = { id in [shelf, mini, tall].first { $0.id == id } }
+        XCTAssertNil(RackLayout.check(gear: mini, bottomU: 1, column: 0, face: .front, in: rack, lookup: lookup))
+        // Sticks out above the shelf → conflict.
+        XCTAssertNotNil(RackLayout.check(gear: tall, bottomU: 1, column: 0, face: .front, in: rack, lookup: lookup))
+        rack.placements.append(Placement(gearID: mini.id, bottomU: 1, column: 0))
+        XCTAssertNotNil(RackLayout.check(gear: mini, bottomU: 1, column: 0, face: .front, in: rack, lookup: lookup))
+        XCTAssertNil(RackLayout.check(gear: mini, bottomU: 1, column: 2, face: .front, in: rack, lookup: lookup))
+    }
+
+    func testWidthSnapping() {
+        XCTAssertEqual(RackWidth.half.snap(column: 2), 0)
+        XCTAssertEqual(RackWidth.half.snap(column: 4), 3)
+        XCTAssertEqual(RackWidth.third.snap(column: 3), 2)
+        XCTAssertEqual(RackWidth.third.snap(column: 5), 4)
+        XCTAssertEqual(RackWidth.full.snap(column: 5), 0)
+    }
+
+    func testOldFilesDecodeAsFullWidthAndShelvesHoldGear() throws {
+        let json = #"{"model":"1U Vented Shelf","category":"Shelf / Drawer / Panel","rackUnits":1}"#
+        let g = try JSONDecoder().decode(GearItem.self, from: Data(json.utf8))
+        XCTAssertEqual(g.width, .full)
+        XCTAssertTrue(g.holdsGear)
     }
 }
 
@@ -138,6 +193,12 @@ final class ParserTests: XCTestCase {
         XCTAssertEqual(s.category, .power)
         XCTAssertEqual(s.depthInches, 10)
         XCTAssertEqual(s.images.first?.url, "https://example.com/furman.jpg")
+    }
+
+    func testDetectsRackWidth() {
+        XCTAssertEqual(ProductPageParser.rackWidth(title: "Shure ULXD4 Half-Rack Receiver", text: ""), .half)
+        XCTAssertEqual(ProductPageParser.rackWidth(title: "Decimator MD-HX", text: "Fits a 1/3 rack width tray"), .third)
+        XCTAssertEqual(ProductPageParser.rackWidth(title: "Furman PL-8C", text: "19\" rackmount"), .full)
     }
 
     func testSearchURLEncodesAmpersand() {

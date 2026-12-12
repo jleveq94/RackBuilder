@@ -119,7 +119,7 @@ struct LibraryView: View {
                             LibraryRow(gear: g)
                                 .draggable(DragPayload.gear(g.id)) {
                                     GearFaceView(gear: g, scale: 10)
-                                        .frame(width: 190, height: 17.5 * CGFloat(g.rackUnits))
+                                        .frame(width: 190 * CGFloat(g.width.fraction), height: 17.5 * CGFloat(g.rackUnits))
                                 }
                                 .contextMenu { menu(for: g) }
                         }
@@ -146,7 +146,7 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func menu(for g: GearItem) -> some View {
-        if let rack = state.selectedRack {
+        if let rack = state.currentRack {
             Button("Add to \(rack.name)") {
                 state.place(gear: g, rackID: rack.id, bottomU: nil, face: state.viewFace)
             }
@@ -173,8 +173,9 @@ struct LibraryRow: View {
     var body: some View {
         HStack(spacing: 8) {
             GearFaceView(gear: gear, scale: 4)
-                .frame(width: 76, height: 7 * CGFloat(min(gear.rackUnits, 4)))
+                .frame(width: 76 * CGFloat(gear.width.fraction), height: 7 * CGFloat(min(gear.rackUnits, 4)))
                 .clipShape(RoundedRectangle(cornerRadius: 2))
+                .frame(width: 76, alignment: .leading)
             VStack(alignment: .leading, spacing: 1) {
                 Text(gear.displayName).lineLimit(1)
                 Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -184,7 +185,8 @@ struct LibraryRow: View {
     }
 
     private var detail: String {
-        var parts = ["\(gear.rackUnits)U"]
+        var parts = [gear.width == .full ? "\(gear.rackUnits)U" : "\(gear.rackUnits)U \(gear.width.shortLabel) rack"]
+        if gear.holdsGear { parts.append("shelf") }
         if let w = gear.powerWatts, w > 0 { parts.append(Fmt.num(w, suffix: " W")) }
         if let d = gear.depthInches { parts.append(Fmt.num(d, digits: 1, suffix: "\" deep")) }
         if !gear.ports.isEmpty { parts.append("\(gear.ports.count) ports") }

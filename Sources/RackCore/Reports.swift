@@ -92,15 +92,20 @@ public enum CSV {
     }
 
     public static func rackLayout(_ project: Project) -> String {
-        var rows = [["Rack", "Location", "U (top)", "U (bottom)", "Mount", "Device", "Manufacturer", "Model",
+        var rows = [["Rack", "Location", "U (top)", "U (bottom)", "Position", "Mount", "Device", "Manufacturer", "Model",
                      "Circuit", "Watts", "Weight (lb)", "Notes"]]
         for rack in project.racks {
-            let sorted = rack.placements.sorted { $0.bottomU > $1.bottomU }
+            let sorted = rack.placements.sorted {
+                $0.bottomU != $1.bottomU ? $0.bottomU > $1.bottomU : $0.column < $1.column
+            }
             for p in sorted {
                 let g = project.gear(id: p.gearID)
                 let top = p.bottomU + (g?.rackUnits ?? 1) - 1
+                var position = "Full"
+                if let w = g?.width, w != .full { position = "\(w.shortLabel) \(w.positionName(column: p.column))" }
                 rows.append([rack.name, rack.location,
                              String(rack.displayNumber(forU: top)), String(rack.displayNumber(forU: p.bottomU)),
+                             position,
                              p.face.rawValue, project.displayName(of: p), g?.manufacturer ?? "", g?.model ?? "",
                              p.circuit, num(g?.powerWatts, digits: 0), num(g?.weightLbs), p.notes])
             }

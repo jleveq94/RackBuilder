@@ -58,6 +58,8 @@ final class AppState {
     var viewFace: RackFace = .front
     var zoom: Double = 1.0
     var showInspector = true
+    /// Show the selected rack's front and rear side by side.
+    var showBothFaces = false
     var gearEditor: GearEditorContext? = nil
     var cableEditor: CableEditorContext? = nil
     var toast: String? = nil
@@ -103,6 +105,19 @@ final class AppState {
     var selectedRack: Rack? {
         guard let id = selectedRackID else { return nil }
         return project.racks.first { $0.id == id }
+    }
+
+    /// The rack shown in the editor: the selected one, or the first.
+    var currentRack: Rack? { selectedRack ?? project.racks.first }
+
+    var currentRackIndex: Int? { currentRack.flatMap { project.rackIndex(id: $0.id) } }
+
+    /// Cycles through racks (wraps around).
+    func selectAdjacentRack(_ delta: Int) {
+        guard !project.racks.isEmpty else { return }
+        let i = currentRackIndex ?? 0
+        let n = project.racks.count
+        selectRack(project.racks[((i + delta) % n + n) % n].id)
     }
 
     var selectedPlacement: Placement? {
@@ -294,31 +309,36 @@ final class AppState {
     /// Handles a drop of library gear or an existing device onto a rack.
     /// `cursorU` is the U under the pointer; multi-U gear is centered on it.
     @discardableResult
-    func handleDrop(_ payload: String, rackID: UUID, cursorU: Int) -> Bool {
+    func handleDrop(_ payload: String, rackID: UUID, cursorU: Int, column: Int = 0,
+                    face: RackFace? = nil) -> Bool {
         if payload.hasPrefix(DragPayload.gearPrefix),
            let id = UUID(uuidString: String(payload.dropFirst(DragPayload.gearPrefix.count))),
            let g = gear(id: id) {
             let top = cursorU + (g.rackUnits - 1) / 2
-            return place(gear: g, rackID: rackID, bottomU: top - g.rackUnits + 1, face: viewFace)
+            return place(gear: g, rackID: rackID, bottomU: top - g.rackUnits + 1, column: column,
+                         face: face ?? viewFace)
         }
         if payload.hasPrefix(DragPayload.placementPrefix),
            let id = UUID(uuidString: String(payload.dropFirst(DragPayload.placementPrefix.count))),
            let p = project.placement(id: id), let g = gear(id: p.gearID) {
             let top = cursorU + (g.rackUnits - 1) / 2
-            return move(placementID: id, toRack: rackID, bottomU: top - g.rackUnits + 1)
+            // Moving keeps the device on its current rails; use "Move to Rear/Front Rails" to flip.
+            return move(placementID: id, toRack: rackID, bottomU: top - g.rackUnits + 1, column: column)
         }
         return false
     }
 
     /// Mounts gear (copying it into the project). `bottomU == nil` = first free slot.
     @discardableResult
-    func place(gear g: GearItem, rackID: UUID, bottomU: Int?, face: RackFace) -> Bool {
+    func place(gear g: GearItem, rackID: UUID, bottomU: Int?, column: Int = 0, face: RackFace) -> Bool {
         guard let rack = project.racks.first(where: { $0.id == rackID }) else { return false }
-        let target: Int?
+        let target: RackSlot?
         if let bottomU {
-            target = RackLayout.nearestFreeSlot(to: bottomU, for: g, face: face, in: rack, lookup: lookup)
+            target = RackLayout.nearestFreeSlot(to: bottomU, column: column, for: g, face: face, in: rack,
+                                                lookup: lookup)
             if target == nil {
-                let issue = RackLayout.check(gear: g, bottomU: bottomU, face: face, in: rack, lookup: lookup)
+                let issue = RackLayout.check(gear: g, bottomU: bottomU, column: column, face: face, in: rack,
+                                             lookup: lookup)
                 show(issue.map { RackLayout.describe($0, project: project) } ?? "That spot isn't available.")
                 return false
             }
@@ -329,8 +349,8 @@ final class AppState {
                 return false
             }
         }
-        guard let b = target else { return false }
-        let placement = Placement(gearID: g.id, bottomU: b, face: face)
+        guard let slot = target else { return false }
+        let placement = Placement(gearID: g.id, bottomU: slot.bottomU, face: face, column: slot.column)
         update("Add \(g.displayName)") { p in
             p.adopt(g)
             if let i = p.rackIndex(id: rackID) { p.racks[i].placements.append(placement) }
@@ -341,13 +361,15 @@ final class AppState {
     }
 
     @discardableResult
-    func move(placementID: UUID, toRack rackID: UUID, bottomU: Int, face: RackFace? = nil) -> Bool {
+    func move(placementID: UUID, toRack rackID: UUID, bottomU: Int, column: Int? = nil,
+              face: RackFace? = nil) -> Bool {
         guard let p = project.placement(id: placementID), let g = gear(id: p.gearID),
               let rack = project.racks.first(where: { $0.id == rackID }) else { return false }
         let f = face ?? p.face
-        guard let b = RackLayout.nearestFreeSlot(to: bottomU, for: g, face: f, in: rack,
-                                                 ignoring: placementID, lookup: lookup) else {
-            let issue = RackLayout.check(gear: g, bottomU: bottomU, face: f, in: rack,
+        let col = column ?? p.column
+        guard let slot = RackLayout.nearestFreeSlot(to: bottomU, column: col, for: g, face: f, in: rack,
+                                                    ignoring: placementID, lookup: lookup) else {
+            let issue = RackLayout.check(gear: g, bottomU: bottomU, column: col, face: f, in: rack,
                                          ignoring: placementID, lookup: lookup)
             show(issue.map { RackLayout.describe($0, project: project) } ?? "Can't move there.")
             return false
@@ -356,7 +378,8 @@ final class AppState {
             guard let loc = proj.locate(placementID: placementID),
                   let dest = proj.rackIndex(id: rackID) else { return }
             var moved = proj.racks[loc.rackIndex].placements.remove(at: loc.placementIndex)
-            moved.bottomU = b
+            moved.bottomU = slot.bottomU
+            moved.column = slot.column
             moved.face = f
             proj.racks[dest].placements.append(moved)
         }
@@ -368,15 +391,37 @@ final class AppState {
     func nudge(_ placementID: UUID, by delta: Int) {
         guard let p = project.placement(id: placementID), let rack = project.rack(containing: placementID),
               let g = gear(id: p.gearID) else { return }
-        // Jump over occupied space in the direction of travel.
+        // Jump over occupied space in the direction of travel, keeping the same column.
         var b = p.bottomU + delta
         while b >= 1 && b + g.rackUnits - 1 <= rack.units {
-            if RackLayout.check(gear: g, bottomU: b, face: p.face, in: rack, ignoring: placementID,
-                                lookup: lookup) == nil {
-                _ = move(placementID: placementID, toRack: rack.id, bottomU: b)
+            if RackLayout.check(gear: g, bottomU: b, column: p.column, face: p.face, in: rack,
+                                ignoring: placementID, lookup: lookup) == nil {
+                _ = move(placementID: placementID, toRack: rack.id, bottomU: b, column: p.column)
                 return
             }
             b += delta
+        }
+        NSSound.beep()
+    }
+
+    /// Slides a half/third-rack device left or right within its rack space.
+    func nudgeSideways(_ placementID: UUID, by delta: Int) {
+        guard let p = project.placement(id: placementID), let rack = project.rack(containing: placementID),
+              let g = gear(id: p.gearID), g.width != .full else { NSSound.beep(); return }
+        let positions = g.width.positions
+        guard var i = positions.firstIndex(of: g.width.snap(column: p.column)) else { return }
+        i += delta
+        while i >= 0 && i < positions.count {
+            if RackLayout.check(gear: g, bottomU: p.bottomU, column: positions[i], face: p.face, in: rack,
+                                ignoring: placementID, lookup: lookup) == nil {
+                update("Move \(project.displayName(of: p))") { proj in
+                    if let loc = proj.locate(placementID: placementID) {
+                        proj.racks[loc.rackIndex].placements[loc.placementIndex].column = positions[i]
+                    }
+                }
+                return
+            }
+            i += delta
         }
         NSSound.beep()
     }
@@ -395,13 +440,14 @@ final class AppState {
     func duplicatePlacement(_ id: UUID) {
         guard let p = project.placement(id: id), let g = gear(id: p.gearID),
               let rack = project.rack(containing: id),
-              let b = RackLayout.firstFreeSlot(for: g, face: p.face, in: rack, lookup: lookup) else {
+              let slot = RackLayout.firstFreeSlot(for: g, face: p.face, in: rack, lookup: lookup) else {
             show("No free space for a duplicate in this rack.")
             return
         }
         var copy = p
         copy.id = UUID()
-        copy.bottomU = b
+        copy.bottomU = slot.bottomU
+        copy.column = slot.column
         update("Duplicate") { proj in
             if let i = proj.rackIndex(id: rack.id) { proj.racks[i].placements.append(copy) }
         }

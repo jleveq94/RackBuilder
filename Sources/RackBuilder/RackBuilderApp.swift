@@ -101,10 +101,17 @@ struct AppCommands: Commands {
                 }
             }
             Divider()
-            Button("Show Front") { state.viewFace = .front }
+            Button("Previous Rack") { state.selectAdjacentRack(-1) }
+                .keyboardShortcut("[")
+            Button("Next Rack") { state.selectAdjacentRack(1) }
+                .keyboardShortcut("]")
+            Divider()
+            Button("Show Front") { state.viewFace = .front; state.showBothFaces = false }
                 .keyboardShortcut("1")
-            Button("Show Rear") { state.viewFace = .rear }
+            Button("Show Rear") { state.viewFace = .rear; state.showBothFaces = false }
                 .keyboardShortcut("2")
+            Button("Show Front + Rear") { state.showBothFaces = true }
+                .keyboardShortcut("3")
             Button("Zoom In") { state.zoom = min(2.5, state.zoom + 0.15) }
                 .keyboardShortcut("+")
             Button("Zoom Out") { state.zoom = max(0.4, state.zoom - 0.15) }

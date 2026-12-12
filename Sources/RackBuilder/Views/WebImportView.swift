@@ -19,6 +19,9 @@ final class WebImportModel {
     var suggestion: ImportSuggestion? = nil
     var frontURL: String? = nil
     var rearURL: String? = nil
+    /// Full / half / third rack — detected on scan, changeable before import.
+    var width: RackWidth = .full
+    var rackUnits: Int = 1
     var status: String? = nil
     var working = false
     var editor: GearEditorContext? = nil
@@ -85,6 +88,8 @@ final class WebImportModel {
                 self.suggestion = s
                 self.frontURL = s.images.first?.url
                 self.rearURL = nil
+                self.width = s.width
+                self.rackUnits = s.rackUnits ?? 1
                 self.status = s.images.isEmpty
                     ? "No product photos found. Try the product's own page, or drag a photo into the gear editor."
                     : "Found \(s.images.count) images. Click one for the front panel, ⌥-click for the rear."
@@ -99,6 +104,8 @@ final class WebImportModel {
         defer { working = false }
         status = "Downloading images…"
         var gear = s.makeGear()
+        gear.width = width
+        gear.rackUnits = rackUnits
         let referer = URL(string: s.pageURL)
         if let front = frontURL, let c = s.images.first(where: { $0.url == front }) {
             gear.frontImage = await fetch(c, referer: referer)
@@ -330,6 +337,7 @@ struct ImportPanel: View {
                         row("Model", s.model.isEmpty ? "—" : s.model)
                         row("Category", s.category.rawValue)
                         row("Rack units", s.rackUnits.map { "\($0)U" } ?? "not found (defaults to 1U)")
+                        row("Width", s.width == .full ? "Full rack" : "\(s.width.shortLabel) rack (detected)")
                         row("Power", Fmt.num(s.powerWatts, suffix: " W"))
                         row("Weight", Fmt.num(s.weightLbs, digits: 1, suffix: " lb"))
                         row("Depth", Fmt.num(s.depthInches, digits: 1, suffix: "\""))
@@ -337,6 +345,20 @@ struct ImportPanel: View {
                     }
                     .font(.callout)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                GroupBox("Size in the rack") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Picker("Width", selection: $model.width) {
+                            ForEach(RackWidth.allCases) { w in Text(w == .full ? "Full 19\"" : "\(w.shortLabel) rack").tag(w) }
+                        }
+                        .pickerStyle(.segmented)
+                        Stepper("Height: \(model.rackUnits)U", value: $model.rackUnits, in: 1...20)
+                        if model.width != .full {
+                            Text("\(6 / model.width.columns) of these fit side by side in one rack space.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
 
                 Text("Photos").font(.headline)

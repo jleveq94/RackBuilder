@@ -58,6 +58,8 @@ public struct ImportSuggestion: Sendable {
     public var weightLbs: Double?
     public var depthInches: Double?
     public var price: Double?
+    /// Full, half or third rack width (detected from the title/specs; user can override).
+    public var width: RackWidth = .full
     public var images: [ImageCandidate]
 
     /// Builds a library item (without images, which the app downloads).
@@ -66,7 +68,8 @@ public struct ImportSuggestion: Sendable {
         notes += " Specs were auto-detected — verify rack units, power and depth."
         return GearItem(manufacturer: manufacturer, model: model, category: category,
                         rackUnits: rackUnits ?? 1, depthInches: depthInches, weightLbs: weightLbs,
-                        powerWatts: powerWatts, price: price, productURL: pageURL, notes: notes)
+                        powerWatts: powerWatts, price: price, productURL: pageURL, notes: notes,
+                        width: width)
     }
 }
 
@@ -133,6 +136,7 @@ public enum ProductPageParser {
             weightLbs: weightLbs(in: specsText),
             depthInches: depthInches(in: specsText),
             price: price,
+            width: rackWidth(title: rawName, text: text),
             images: imageCandidates(page: page, product: product)
         )
     }
@@ -183,6 +187,17 @@ public enum ProductPageParser {
         }
         if title.lowercased().contains("half rack") || title.lowercased().contains("half-rack") { return 1 }
         return nil
+    }
+
+    /// Detects half-rack and third-rack gear ("half-rack", "1/2 rack width", "1/3 rack"…).
+    public static func rackWidth(title: String, text: String) -> RackWidth {
+        let third = #"\b(?:third|one[- ]third|1/3)[- ]?(?:rack|width|19)"#
+        let half = #"\b(?:half|1/2)[- ]?(?:rack|width|19)"#
+        for source in [title, text] {
+            if firstMatch(third, in: source) != nil { return .third }
+            if firstMatch(half, in: source) != nil { return .half }
+        }
+        return .full
     }
 
     public static func powerWatts(in text: String) -> Double? {

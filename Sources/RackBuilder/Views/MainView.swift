@@ -31,7 +31,7 @@ struct MainView: View {
                 .labelStyle(.titleOnly)
             }
             ToolbarItemGroup(placement: .primaryAction) {
-                if state.mode == .elevation {
+                if state.mode == .elevation && !state.showBothFaces {
                     Picker("Face", selection: $state.viewFace) {
                         ForEach(RackFace.allCases) { f in Text(f.rawValue).tag(f) }
                     }
@@ -127,11 +127,55 @@ struct WorkspaceView: View {
 
 // MARK: - Elevation
 
+/// Shows one rack at a time. Pick racks in the sidebar, with the arrows in
+/// the rack bar, or with ⌘[ / ⌘].
 struct ElevationView: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        if state.project.racks.isEmpty {
+        if let rack = state.currentRack {
+            VStack(spacing: 0) {
+                RackSwitcherBar(rack: rack)
+                Divider()
+                ScrollView([.horizontal, .vertical]) {
+                    HStack(alignment: .top, spacing: 48) {
+                        if state.showBothFaces {
+                            elevation(rack, face: .front)
+                            elevation(rack, face: .rear)
+                        } else {
+                            elevation(rack, face: state.viewFace)
+                        }
+                    }
+                    .padding(40)
+                    .frame(maxWidth: .infinity)
+                }
+                .background(Color(nsColor: .underPageBackgroundColor))
+                .focusable()
+                .focusEffectDisabled()
+                .onDeleteCommand {
+                    if let id = state.selectedPlacementID { state.removePlacement(id) }
+                }
+                .onMoveCommand { direction in
+                    guard let id = state.selectedPlacementID else { return }
+                    // Left/right are as seen in the view, so flip them when looking at the rear.
+                    let sideways = (!state.showBothFaces && state.viewFace == .rear) ? -1 : 1
+                    switch direction {
+                    case .up: state.nudge(id, by: 1)
+                    case .down: state.nudge(id, by: -1)
+                    case .left: state.nudgeSideways(id, by: -sideways)
+                    case .right: state.nudgeSideways(id, by: sideways)
+                    @unknown default: break
+                    }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    Text("Drag gear onto the rack · ↑/↓ move · ←/→ slide half/third-rack gear · ⌫ remove · Right-click for more")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(10)
+                }
+                .id(rack.id)
+            }
+        } else {
             ContentUnavailableView {
                 Label("No Racks Yet", systemImage: "server.rack")
             } description: {
@@ -139,45 +183,20 @@ struct ElevationView: View {
             } actions: {
                 Button("Add 12U Rack") { state.addRack(units: 12) }
             }
-        } else {
-            ScrollView([.horizontal, .vertical]) {
-                HStack(alignment: .top, spacing: 48) {
-                    ForEach(state.project.racks) { rack in
-                        RackElevation(
-                            rack: rack,
-                            project: state.project,
-                            face: state.viewFace,
-                            scale: 22 * state.zoom,
-                            selectedPlacementID: state.selectedPlacementID,
-                            highlighted: state.connectedToSelection,
-                            isSelectedRack: rack.id == state.selectedRackID,
-                            summary: PowerCalculator.summarize(rack: rack, project: state.project),
-                            interaction: interaction(for: rack))
-                    }
-                }
-                .padding(40)
-            }
-            .background(Color(nsColor: .underPageBackgroundColor))
-            .focusable()
-            .focusEffectDisabled()
-            .onDeleteCommand {
-                if let id = state.selectedPlacementID { state.removePlacement(id) }
-            }
-            .onMoveCommand { direction in
-                guard let id = state.selectedPlacementID else { return }
-                switch direction {
-                case .up: state.nudge(id, by: 1)
-                case .down: state.nudge(id, by: -1)
-                default: break
-                }
-            }
-            .overlay(alignment: .bottomLeading) {
-                Text("Drag gear from the library onto a rack · Click to select · ↑/↓ to move · ⌫ to remove · Right-click for more")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(10)
-            }
         }
+    }
+
+    private func elevation(_ rack: Rack, face: RackFace) -> some View {
+        RackElevation(
+            rack: rack,
+            project: state.project,
+            face: face,
+            scale: 22 * state.zoom,
+            selectedPlacementID: state.selectedPlacementID,
+            highlighted: state.connectedToSelection,
+            isSelectedRack: false,
+            summary: PowerCalculator.summarize(rack: rack, project: state.project),
+            interaction: interaction(for: rack))
     }
 
     private func interaction(for rack: Rack) -> RackInteraction {
@@ -191,11 +210,64 @@ struct ElevationView: View {
                 state.selectedRackID = rack.id
                 state.selectedPlacementID = nil
             },
-            onDrop: { payload, cursorU in state.handleDrop(payload, rackID: rack.id, cursorU: cursorU) },
+            onDrop: { payload, cursorU, column, face in
+                state.handleDrop(payload, rackID: rack.id, cursorU: cursorU, column: column, face: face)
+            },
             onEditGear: { id in state.editProjectGear(for: id) },
             onRemove: { id in state.removePlacement(id) },
             onDuplicate: { id in state.duplicatePlacement(id) },
             onFlip: { id in state.flipFace(id) },
             onNewCable: { id in state.newCable(from: id) })
+    }
+}
+
+/// "‹ FOH Rack (1 of 3) ›" with a menu to jump to any rack.
+struct RackSwitcherBar: View {
+    @Environment(AppState.self) private var state
+    let rack: Rack
+
+    var body: some View {
+        let racks = state.project.racks
+        let index = (state.project.rackIndex(id: rack.id) ?? 0) + 1
+        HStack(spacing: 10) {
+            Button { state.selectAdjacentRack(-1) } label: { Image(systemName: "chevron.left") }
+                .help("Previous rack (⌘[)")
+                .disabled(racks.count < 2)
+            Menu {
+                ForEach(racks) { r in
+                    Button {
+                        state.selectRack(r.id)
+                    } label: {
+                        if r.id == rack.id {
+                            Label("\(r.name) — \(r.units)U", systemImage: "checkmark")
+                        } else {
+                            Text("\(r.name) — \(r.units)U")
+                        }
+                    }
+                }
+            } label: {
+                Text(rack.name).font(.headline)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            Text("\(index) of \(racks.count)")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Button { state.selectAdjacentRack(1) } label: { Image(systemName: "chevron.right") }
+                .help("Next rack (⌘])")
+                .disabled(racks.count < 2)
+            if !rack.location.isEmpty {
+                Text(rack.location).font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Toggle("Front + Rear", isOn: Binding(get: { state.showBothFaces },
+                                                 set: { state.showBothFaces = $0 }))
+                .toggleStyle(.checkbox)
+                .help("Show this rack's front and rear side by side")
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.bar)
     }
 }
