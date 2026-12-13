@@ -19,6 +19,10 @@ A native macOS app for planning AV racks for church installs, before anything ge
 - **Projects and a shared library.** Each project is a self-contained `.rackbuilder` file that includes its own copies of the gear it uses, so you can email it to another tech. The gear library can be exported and imported as a `.racklibrary` file so the whole team builds from the same parts.
 - **Undo and autosave.** You can undo everything with ⌘Z, and projects save automatically.
 
+## Download
+
+**[RackBuilder 0.2.0 (DMG)](releases/RackBuilder-0.2.0.dmg)**: open it and drag RackBuilder to Applications. Requires macOS 14 or later. The first time you open it, macOS will say it can't be verified: go to **System Settings › Privacy & Security** and click **Open Anyway** (see [Sharing with other people on your team](#sharing-with-other-people-on-your-team)).
+
 ## Install it as a Mac app
 
 Requires macOS 14 Sonoma or later and Xcode 15.3 or later (Xcode 16+ recommended). In Terminal, from the project folder:
