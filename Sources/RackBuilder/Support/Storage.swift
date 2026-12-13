@@ -50,4 +50,15 @@ enum Storage {
     }
 
     static let lastProjectKey = "lastProjectPath"
+
+    /// The most recently modified project in the default projects folder.
+    static func mostRecentProjectURL() -> URL? {
+        let keys: [URLResourceKey] = [.contentModificationDateKey]
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: projectsDirectory, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return nil }
+        func modified(_ url: URL) -> Date {
+            (try? url.resourceValues(forKeys: Set(keys)).contentModificationDate) ?? .distantPast
+        }
+        return files.filter { $0.pathExtension == "rackbuilder" }.max { modified($0) < modified($1) }
+    }
 }

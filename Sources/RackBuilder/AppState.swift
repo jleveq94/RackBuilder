@@ -79,7 +79,12 @@ final class AppState {
         }
         // Last project
         var loaded: (Project, URL)?
-        if let path = UserDefaults.standard.string(forKey: Storage.lastProjectKey) {
+        // Fall back to the setting saved when run from Xcode (different defaults
+        // domain), then to the most recently edited project file.
+        let lastPath = UserDefaults.standard.string(forKey: Storage.lastProjectKey)
+            ?? UserDefaults(suiteName: "RackBuilder")?.string(forKey: Storage.lastProjectKey)
+            ?? Storage.mostRecentProjectURL()?.path
+        if let path = lastPath {
             let url = URL(fileURLWithPath: path)
             if let p = try? Storage.load(Project.self, from: url) { loaded = (p, url) }
         }

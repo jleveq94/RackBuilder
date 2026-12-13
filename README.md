@@ -19,29 +19,44 @@ A native macOS app for planning AV racks for church installs, before anything ge
 - **Projects and a shared library.** Each project is a self-contained `.rackbuilder` file that includes its own copies of the gear it uses, so you can email it to another tech. The gear library can be exported and imported as a `.racklibrary` file so the whole team builds from the same parts.
 - **Undo and autosave.** You can undo everything with ⌘Z, and projects save automatically.
 
-## Build and run
+## Install it as a Mac app
 
-Requires macOS 14 Sonoma or later and Xcode 15.3 or later (Xcode 16+ recommended).
-
-**From Xcode:** open `Package.swift` in Xcode, choose the **RackBuilder** scheme and **My Mac**, then press ⌘R.
-
-**As a real `.app`** (Finder icon, opens `.rackbuilder` files on double-click):
+Requires macOS 14 Sonoma or later and Xcode 15.3 or later (Xcode 16+ recommended). In Terminal, from the project folder:
 
 ```bash
-./scripts/build-app.sh
+make install
 ```
+
+This builds RackBuilder in release mode, installs `RackBuilder.app` in `/Applications`, and opens it. The first build takes a few minutes. To keep it in the Dock, right-click its icon › **Options** › **Keep in Dock**. You can also find it in Launchpad and Spotlight, and double-clicking a `.rackbuilder` file opens it.
+
+To update after pulling new changes, run `make install` again. Your projects and gear library aren't touched.
+
+| Command | What it does |
+| --- | --- |
+| `make install` | Build, install in /Applications, and open |
+| `make app` | Just build `build/RackBuilder.app` |
+| `make dmg` | Build `build/RackBuilder-<version>.dmg` to share with your team |
+| `make test` | Run the logic tests |
+
+By default the app is built for both Apple Silicon and Intel Macs. Add `--native` (`./scripts/build-app.sh --install --native`) to build only for your Mac, which is faster. The version number lives in the `VERSION` file.
+
+### Sharing with other people on your team
+
+The DMG from `make dmg` contains the app and a shortcut to Applications. Recipients drag the app across.
+
+The app is signed only for your Mac, so on other Macs macOS will say it "can't be verified" the first time. To open it anyway: try to open it once, then go to **System Settings › Privacy & Security**, scroll down, and click **Open Anyway**. That's needed only once per Mac.
+
+To avoid that warning entirely, you need a paid Apple Developer account ($99/year). Then sign and notarize:
 
 ```bash
-open build/RackBuilder.app
+SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" NOTARY_PROFILE="rackbuilder" ./scripts/build-app.sh --dmg
 ```
 
-**Run the logic tests:**
+Create the notary profile once with `xcrun notarytool store-credentials rackbuilder`.
 
-```bash
-swift test
-```
+### Developing in Xcode
 
-The power math, layout rules, CSV output and product-page parsing live in the `RackCore` module. It's pure Foundation and is unit-tested.
+Open `Package.swift` in Xcode, choose the **RackBuilder** scheme and **My Mac**, then press ⌘R.
 
 ## Where things are stored
 
