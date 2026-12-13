@@ -172,6 +172,7 @@ struct ImageWell: View {
     @Binding var data: Data?
     @State private var targeted = false
     @State private var cropping = false
+    @State private var straightening = false
     @State private var busy = false
 
     var body: some View {
@@ -215,22 +216,31 @@ struct ImageWell: View {
                 Button("Paste") {
                     if let d = ImageTools.fromPasteboard() { data = d } else { NSSound.beep() }
                 }
-                Button("Auto-Trim") {
-                    if let d = data, let t = ImageTools.autoTrim(d) { data = t } else { NSSound.beep() }
-                }
-                .disabled(data == nil)
-                .help("Remove white or transparent margins around the faceplate")
-                Button("Crop…") { cropping = true }
+                Button("Straighten…") { straightening = true }
                     .disabled(data == nil)
-                Button { if let d = data, let r = ImageTools.rotateClockwise(d) { data = r } } label: {
-                    Image(systemName: "rotate.right")
+                    .help("Flatten a panel photographed at an angle into a straight-on view")
+                Menu("Adjust") {
+                    Button("Auto-Trim Margins") {
+                        if let d = data, let t = ImageTools.autoTrim(d) { data = t } else { NSSound.beep() }
+                    }
+                    Button("Crop…") { cropping = true }
+                    Button("Rotate 90°") {
+                        if let d = data, let r = ImageTools.rotateClockwise(d) { data = r }
+                    }
                 }
+                .fixedSize()
                 .disabled(data == nil)
-                .help("Rotate 90°")
+                .help("Trim, crop or rotate the photo")
+                Spacer(minLength: 0)
                 Button(role: .destructive) { data = nil } label: { Image(systemName: "trash") }
                     .disabled(data == nil)
             }
             .controlSize(.small)
+            .sheet(isPresented: $straightening) {
+                if let d = data {
+                    StraightenSheet(data: d) { flat in data = flat }
+                }
+            }
         }
         .sheet(isPresented: $cropping) {
             if let d = data {

@@ -121,7 +121,7 @@ final class WebImportModel {
         }
         status = (frontURL != nil && gear.frontImage == nil)
             ? "The site wouldn't serve that image directly — drag it from the page into the editor instead."
-            : "Review the details, then add it to your library."
+            : "Review the details. If a photo is at an angle, click Straighten… under it. Then add it to your library."
         editor = GearEditorContext(gear: gear, target: .library, isNew: true)
     }
 
@@ -405,7 +405,8 @@ struct ImportPanel: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("• Retailer pages usually have a straight-on front shot; look in the gallery for the rear panel.")
                         Text("• Manufacturer sites often have the cleanest images and accurate power/depth specs (check the spec sheet PDF).")
-                        Text("• After import, use Auto-Trim or Crop so only the faceplate (with ears) remains.")
+                        Text("• Angled product shots are fine: after import, click Straighten… and drag the handles onto the panel's corners.")
+                        Text("• You can pick the same photo for front and rear (click, then ⌥-click) and straighten each side separately.")
                     }
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
