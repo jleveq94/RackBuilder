@@ -112,25 +112,14 @@ struct RackElevation: View {
 
     private var slots: some View {
         ZStack(alignment: .topLeading) {
-            Canvas { ctx, size in
-                for i in 0...rack.units {
-                    let y = CGFloat(i) * uH
-                    var line = Path()
-                    line.move(to: CGPoint(x: 0, y: y))
-                    line.addLine(to: CGPoint(x: size.width, y: y))
-                    ctx.stroke(line, with: .color(Color(white: 0.28)), lineWidth: 1)
-                }
-                // Rail holes (3 per U) on each side.
-                let r = max(1.5, scale * 0.09)
-                for i in 0..<(rack.units * 3) {
-                    let y = (CGFloat(i) + 0.5) * uH / 3
-                    for x in [scale * 0.35, size.width - scale * 0.35] {
-                        let hole = Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
-                        ctx.fill(hole, with: .color(Color(white: 0.05)))
-                    }
-                }
-            }
-            .frame(width: innerW, height: bodyH)
+            // Plain shapes rather than Canvas: ImageRenderer (PDF/PNG export) can't draw
+            // Canvas and puts a yellow "unsupported view" placeholder in its place.
+            RackGridLines(units: rack.units)
+                .stroke(Color(white: 0.28), lineWidth: 1)
+                .frame(width: innerW, height: bodyH)
+            RailHoles(units: rack.units, inset: scale * 0.35, radius: max(1.5, scale * 0.09))
+                .fill(Color(white: 0.05))
+                .frame(width: innerW, height: bodyH)
 
             // Devices on the opposite rails are seen from behind; draw them first,
             // then shelves, then whatever sits on them.
@@ -148,14 +137,14 @@ struct RackElevation: View {
         .clipped()
         .contentShape(Rectangle())
         .onTapGesture { interaction?.onSelectRack() }
-        .dropDestination(for: String.self) { items, location in
-            guard let payload = items.first, let interaction else { return false }
+        .modifier(RackDropTarget(enabled: interaction != nil, isTargeted: $isTargeted) { payload, location in
+            guard let interaction else { return false }
             let row = max(0, min(rack.units - 1, Int(location.y / uH)))
             let grid = RackWidth.gridColumns
             let seen = max(0, min(grid - 1, Int(location.x / (innerW / CGFloat(grid)))))
             let column = face == .front ? seen : grid - 1 - seen
             return interaction.onDrop(payload, rack.units - row, column, face)
-        } isTargeted: { isTargeted = $0 }
+        })
     }
 
     private var feet: some View {
@@ -325,5 +314,61 @@ struct PlaceholderFaceplate: View {
             }
         }
         .frame(width: scale * 0.75)
+    }
+}
+
+/// Horizontal lines between rack units.
+struct RackGridLines: Shape {
+    let units: Int
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard units > 0 else { return path }
+        let uH = rect.height / CGFloat(units)
+        for i in 0...units {
+            let y = rect.minY + CGFloat(i) * uH
+            path.move(to: CGPoint(x: rect.minX, y: y))
+            path.addLine(to: CGPoint(x: rect.maxX, y: y))
+        }
+        return path
+    }
+}
+
+/// Three mounting holes per U down each rail.
+struct RailHoles: Shape {
+    let units: Int
+    let inset: CGFloat
+    let radius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard units > 0 else { return path }
+        let step = rect.height / CGFloat(units * 3)
+        for i in 0..<(units * 3) {
+            let y = rect.minY + (CGFloat(i) + 0.5) * step
+            for x in [rect.minX + inset, rect.maxX - inset] {
+                path.addEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
+            }
+        }
+        return path
+    }
+}
+
+/// Drop handling for the editor only; exported drawings skip it entirely so
+/// ImageRenderer never sees an AppKit-backed modifier.
+struct RackDropTarget: ViewModifier {
+    let enabled: Bool
+    @Binding var isTargeted: Bool
+    let onDrop: (String, CGPoint) -> Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.dropDestination(for: String.self) { items, location in
+                guard let payload = items.first else { return false }
+                return onDrop(payload, location)
+            } isTargeted: { isTargeted = $0 }
+        } else {
+            content
+        }
     }
 }
