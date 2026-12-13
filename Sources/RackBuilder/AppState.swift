@@ -672,35 +672,68 @@ final class AppState {
 
     func openProject() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [Storage.projectType, .json]
-        panel.directoryURL = Storage.projectsDirectory
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        // Filter by extension ourselves rather than by UTType: when the app isn't
+        // registered with Launch Services (e.g. run from Xcode) the type lookup can
+        // grey out perfectly good project files.
+        let filter = ProjectFileFilter()
+        panel.delegate = filter
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a RackBuilder project (.rackbuilder)"
+        panel.directoryURL = projectURL?.deletingLastPathComponent() ?? Storage.projectsDirectory
+        let result = panel.runModal()
+        withExtendedLifetime(filter) {}
+        guard result == .OK, let url = panel.url else { return }
         openProject(at: url)
     }
 
     func openProject(at url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let p: Project
         do {
-            let p = try Storage.load(Project.self, from: url)
-            saveProjectNow()
-            project = p
-            projectURL = url
-            undoManager?.removeAllActions()
-            selectedRackID = p.racks.first?.id
-            selectedPlacementID = nil
-            UserDefaults.standard.set(url.path, forKey: Storage.lastProjectKey)
+            p = try Storage.load(Project.self, from: url)
         } catch {
-            show("Couldn't open \(url.lastPathComponent): \(error.localizedDescription)")
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Couldn't open \u{201C}\(url.lastPathComponent)\u{201D}"
+            alert.informativeText = Storage.describe(error)
+            alert.runModal()
+            return
         }
+        // Finish any pending autosave of the current project first.
+        saveTask?.cancel()
+        if projectURL != url { saveProjectNow() }
+        project = p
+        projectURL = url
+        undoManager?.removeAllActions()
+        selectedRackID = p.racks.first?.id
+        selectedPlacementID = nil
+        UserDefaults.standard.set(url.path, forKey: Storage.lastProjectKey)
+        NSDocumentController.shared.noteNewRecentDocumentURL(url)
+        show("Opened \(url.deletingPathExtension().lastPathComponent)")
     }
 
     func saveProjectAs() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [Storage.projectType]
-        panel.nameFieldStringValue = project.name
-        panel.directoryURL = Storage.projectsDirectory
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        panel.nameFieldStringValue = projectURL?.deletingPathExtension().lastPathComponent ?? project.name
+        panel.directoryURL = projectURL?.deletingLastPathComponent() ?? Storage.projectsDirectory
+        guard panel.runModal() == .OK, var url = panel.url else { return }
+        if url.pathExtension.lowercased() != "rackbuilder" {
+            url = url.appendingPathExtension("rackbuilder")
+        }
+        saveTask?.cancel()
+        // Keep the old file up to date before branching off.
+        if let old = projectURL, old != url { saveProjectNow() }
+        // The window shows the project's name, so follow the new file name —
+        // otherwise the copy looks identical to the original.
+        let newName = url.deletingPathExtension().lastPathComponent
+        if !newName.isEmpty { project.name = newName }
         projectURL = url
         saveProjectNow()
+        NSDocumentController.shared.noteNewRecentDocumentURL(url)
+        show("Saved as \(url.lastPathComponent)")
     }
 
     func revealProjectInFinder() {
@@ -734,5 +767,13 @@ final class AppState {
         } catch {
             show("Couldn't import library: \(error.localizedDescription)")
         }
+    }
+}
+
+/// Enables only folders and project files in the Open panel.
+final class ProjectFileFilter: NSObject, NSOpenSavePanelDelegate {
+    func panel(_ sender: Any, shouldEnable url: URL) -> Bool {
+        if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { return true }
+        return ["rackbuilder", "json"].contains(url.pathExtension.lowercased())
     }
 }

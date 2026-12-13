@@ -51,6 +51,24 @@ enum Storage {
 
     static let lastProjectKey = "lastProjectPath"
 
+    /// A readable explanation of a load failure, including where in the file it went wrong.
+    static func describe(_ error: Error) -> String {
+        func path(_ ctx: DecodingError.Context) -> String {
+            let keys = ctx.codingPath.map { $0.intValue.map { "[\($0)]" } ?? $0.stringValue }
+            return keys.isEmpty ? "" : " (at \(keys.joined(separator: ".")))"
+        }
+        switch error {
+        case DecodingError.dataCorrupted(let ctx):
+            return "The file isn't a valid RackBuilder project: \(ctx.debugDescription)\(path(ctx))"
+        case DecodingError.keyNotFound(let key, let ctx):
+            return "The file is missing \"\(key.stringValue)\"\(path(ctx))."
+        case DecodingError.typeMismatch(_, let ctx), DecodingError.valueNotFound(_, let ctx):
+            return "\(ctx.debugDescription)\(path(ctx))"
+        default:
+            return error.localizedDescription
+        }
+    }
+
     /// The most recently modified project in the default projects folder.
     static func mostRecentProjectURL() -> URL? {
         let keys: [URLResourceKey] = [.contentModificationDateKey]

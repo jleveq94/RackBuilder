@@ -205,6 +205,44 @@ final class ReportTests: XCTestCase {
         let old = try JSONDecoder().decode(Project.self, from: minimal)
         XCTAssertEqual(old.racks.first?.units, 12)
     }
+
+    /// A fully built project (fractional gear, shelves, rear mounts, images,
+    /// cables) survives save → open exactly.
+    func testFullProjectSurvivesSaveAndOpen() throws {
+        var project = Project.newDefault()
+        let shelf = StarterLibrary.items.first { $0.holdsGear }!
+        let mini = StarterLibrary.items.first { $0.width == .third }!
+        var halfBox = GearItem(manufacturer: "AV Access", model: "KVM", category: .videoSwitcher,
+                               rackUnits: 1, powerWatts: 12, frontImage: Data([0x89, 0x50, 0x4E, 0x47]),
+                               ports: [GearPort(name: "HDMI", kind: .hdmi)], width: .half)
+        halfBox.notes = "Line 1\nLine 2 \u{201C}quoted\u{201D}"
+        project.adopt(shelf); project.adopt(mini); project.adopt(halfBox)
+        let a = Placement(gearID: shelf.id, bottomU: 5)
+        let b = Placement(gearID: mini.id, bottomU: 5, column: 4)
+        let c = Placement(gearID: halfBox.id, bottomU: 9, face: .rear, label: "KVM TX", circuit: "B", column: 6)
+        project.racks[0].placements = [a, b, c]
+        project.cables = [Cable(label: "C1", type: .hdmi,
+                                from: CableEnd(placementID: c.id, portID: halfBox.ports[0].id),
+                                to: .external("Stage TV"), lengthFeet: 25)]
+
+        let data = try { let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]; return e }().encode(project)
+        let reopened = try JSONDecoder().decode(Project.self, from: data)
+        XCTAssertEqual(reopened, project)
+    }
+
+    func testOneBadEntryDoesNotEmptyTheFile() throws {
+        let json = #"""
+        {"name":"P","racks":[{"name":"Good","units":8,"placements":[
+            {"gearID":"not-a-uuid","bottomU":1},
+            {"gearID":"6F9619FF-8B86-D011-B42D-00C04FC964FF","bottomU":2}]},
+          {"name":"Also good"}],
+         "cables":[42, {"label":"C1"}]}
+        """#
+        let p = try JSONDecoder().decode(Project.self, from: Data(json.utf8))
+        XCTAssertEqual(p.racks.map(\.name), ["Good", "Also good"])
+        XCTAssertEqual(p.racks[0].placements.count, 1)
+        XCTAssertEqual(p.cables.map(\.label), ["C1"])
+    }
 }
 
 final class ParserTests: XCTestCase {

@@ -8,6 +8,17 @@ extension KeyedDecodingContainer {
     func decode<T: Decodable>(_ key: Key, default value: T) -> T {
         (try? decodeIfPresent(T.self, forKey: key)) ?? value
     }
+
+    /// Decodes an array, skipping elements that fail instead of dropping the
+    /// whole list (one bad cable shouldn't wipe every rack).
+    func decodeLossy<T: Decodable>(_ key: Key) -> [T] {
+        ((try? decodeIfPresent([Lossy<T>].self, forKey: key)) ?? nil)?.compactMap(\.value) ?? []
+    }
+}
+
+private struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
 }
 
 // MARK: - Enumerations
@@ -344,7 +355,7 @@ public struct GearItem: Identifiable, Codable, Hashable, Sendable {
         notes = c.decode(.notes, default: "")
         frontImage = try c.decodeIfPresent(Data.self, forKey: .frontImage)
         rearImage = try c.decodeIfPresent(Data.self, forKey: .rearImage)
-        ports = c.decode(.ports, default: [GearPort]())
+        ports = c.decodeLossy(.ports)
         tintHex = c.decode(.tintHex, default: category.defaultTint)
         width = c.decode(.width, default: RackWidth.full)
         // Older libraries: treat existing shelves as gear-holding.
@@ -479,7 +490,7 @@ public struct Rack: Identifiable, Codable, Hashable, Sendable {
         numberFromTop = c.decode(.numberFromTop, default: false)
         voltage = c.decode(.voltage, default: 120.0)
         breakerAmps = c.decode(.breakerAmps, default: 20.0)
-        placements = c.decode(.placements, default: [Placement]())
+        placements = c.decodeLossy(.placements)
         notes = c.decode(.notes, default: "")
     }
 
@@ -588,9 +599,9 @@ public struct Project: Identifiable, Codable, Hashable, Sendable {
         name = c.decode(.name, default: "Untitled Project")
         venue = c.decode(.venue, default: "")
         notes = c.decode(.notes, default: "")
-        racks = c.decode(.racks, default: [Rack]())
-        gear = c.decode(.gear, default: [GearItem]())
-        cables = c.decode(.cables, default: [Cable]())
+        racks = c.decodeLossy(.racks)
+        gear = c.decodeLossy(.gear)
+        cables = c.decodeLossy(.cables)
         cableLabelPrefix = c.decode(.cableLabelPrefix, default: "C")
         nextCableNumber = c.decode(.nextCableNumber, default: 1)
         formatVersion = c.decode(.formatVersion, default: 1)

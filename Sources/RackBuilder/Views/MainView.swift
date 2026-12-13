@@ -6,6 +6,12 @@ struct MainView: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.openWindow) private var openWindow
 
+    /// File name (so it's clear which file is open), then the venue.
+    private var windowSubtitle: String {
+        let file = state.projectURL?.lastPathComponent ?? "Not saved yet"
+        return state.project.venue.isEmpty ? file : "\(file) · \(state.project.venue)"
+    }
+
     var body: some View {
         @Bindable var state = state
         NavigationSplitView {
@@ -19,7 +25,7 @@ struct MainView: View {
                 .inspectorColumnWidth(min: 280, ideal: 320, max: 460)
         }
         .navigationTitle(state.project.name)
-        .navigationSubtitle(state.project.venue)
+        .navigationSubtitle(windowSubtitle)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("View", selection: $state.mode) {
